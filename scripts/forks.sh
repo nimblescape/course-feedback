@@ -161,7 +161,7 @@ git checkout --quiet --force "$START"
     echo
     printf '%s' "$SUMMARY"
   fi
-  [ -z "$FAILED" ] || printf '\n❌ Not checked or not started:\n%s' "$(sed 's/^/- `/; s/$/`/' <<< "${FAILED%$'\n'}")"
+  [ -z "$FAILED" ] || printf '\n❌ Not checked or not started:\n%s\n' "$(sed 's/^/- `/; s/$/`/' <<< "${FAILED%$'\n'}")"
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "Feedback started in ${DISPATCHED} fork(s)."
 
