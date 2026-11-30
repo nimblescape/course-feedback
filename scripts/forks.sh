@@ -104,13 +104,14 @@ if [ -z "$FORKS" ]; then
 fi
 
 # Each fork's branch into the starter's repository: the forks share its
-# history, so each fetch only transfers the student's commits.
+# history, so each fetch only transfers the student's commits. The commands in
+# the loops read /dev/null, so that none of them reads the list of forks.
 FAILED=""
 declare -A REF=()
 while read -r fork branch; do
   [ -n "$fork" ] || continue
   # shellcheck disable=SC2059
-  if fetch "$(printf "$FORK_URL" "$fork")" "+refs/heads/${branch}:refs/forks/${fork}"; then
+  if fetch "$(printf "$FORK_URL" "$fork")" "+refs/heads/${branch}:refs/forks/${fork}" < /dev/null; then
     REF[$fork]="refs/forks/${fork}"
   else
     echo "::warning::${fork}: cannot fetch ${branch}."
@@ -125,7 +126,7 @@ SUMMARY="| Fork | Missing or outdated feedback |"$'\n'"| --- | --- |"$'\n'
 while read -r fork branch; do
   [ -n "$fork" ] && [ -n "${REF[$fork]:-}" ] || continue
   git checkout --quiet --force --detach "${REF[$fork]}"
-  if ! ASSIGNMENTS=$(untrusted bash "$FEEDBACK_CENTRAL/scripts/select.sh" missing); then
+  if ! ASSIGNMENTS=$(untrusted bash "$FEEDBACK_CENTRAL/scripts/select.sh" missing < /dev/null); then
     echo "::warning::${fork}: the assignments cannot be read."
     FAILED+="${fork}"$'\n'
     continue
@@ -137,10 +138,10 @@ while read -r fork branch; do
   echo "${fork}: $(grep -c . <<< "$ASSIGNMENTS") assignment(s): $(paste -sd ' ' - <<< "$ASSIGNMENTS")"
   SUMMARY+="| \`${fork}\` | $(echo "$ASSIGNMENTS" | sed 's/.*/`&`/' | paste -sd ' ' -) |"$'\n'
   if [ -n "${FEEDBACK_DISPATCH:-}" ]; then
-    started=$($FEEDBACK_DISPATCH "$fork" "$branch" "$WORKFLOW" 2>&1) && ok=true || ok=false
+    started=$($FEEDBACK_DISPATCH "$fork" "$branch" "$WORKFLOW" < /dev/null 2>&1) && ok=true || ok=false
   else
     started=$(api -X POST "repos/${fork}/actions/workflows/${WORKFLOW}/dispatches" \
-      -f ref="$branch" -f "inputs[mode]=missing" 2>&1) && ok=true || ok=false
+      -f ref="$branch" -f "inputs[mode]=missing" < /dev/null 2>&1) && ok=true || ok=false
   fi
   if [ "$ok" = true ]; then
     DISPATCHED=$((DISPATCHED + 1))
