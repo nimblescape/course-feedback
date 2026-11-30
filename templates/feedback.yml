@@ -14,7 +14,13 @@ name: Feedback
 # it uses GITHUB_TOKEN.
 #
 #   push      assignments whose workspace/ changed, then those with outdated feedback
-#   schedule  nightly safety net: student work whose FEEDBACK.md is missing or outdated
+#   schedule  nightly safety net, only in the starter (the repository that the
+#             class was created from): the job forks checks every student fork
+#             and starts this workflow (mode missing) only in the forks whose
+#             feedback is missing or outdated (nimblescape/course-feedback/forks).
+#             GitHub bills every job as at least one full minute, so one job per
+#             class replaces one job per fork and night. It needs the secret
+#             TEMPLATE_SYNC_TOKEN, which reads the forks and starts workflows.
 #   manual    every assignment with student work (or the chosen mode)
 on:
   push:
@@ -42,6 +48,8 @@ concurrency:
 
 jobs:
   feedback:
+    # The nightly run of a fork is started by the job forks of the starter
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -53,3 +61,17 @@ jobs:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           push-token: ${{ secrets.FEEDBACK_PUSH_TOKEN }}
+
+  forks:
+    if: >-
+      ${{ github.event_name == 'schedule' && !github.event.repository.fork
+      && !github.event.repository.is_template }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Start the feedback of the forks that need it
+        uses: nimblescape/course-feedback/forks@v1
+        with:
+          token: ${{ secrets.TEMPLATE_SYNC_TOKEN }}

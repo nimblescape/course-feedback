@@ -120,6 +120,7 @@ as `COPILOT_GITHUB_TOKEN` today):
 | `COPILOT_GITHUB_TOKEN`    | engine `copilot`     | Token of the account whose Copilot subscription pays, with the "Copilot Requests" permission |
 | `CLAUDE_CODE_OAUTH_TOKEN` | engine `claude-code` | Output of `claude setup-token` (Claude Max plan)                                             |
 | `FEEDBACK_PUSH_TOKEN`     | always               | Pushes `FEEDBACK.md`, see below                                                              |
+| `TEMPLATE_SYNC_TOKEN`     | nightly, in starters | The admin token of the template sync: the job `forks` reads the forks and starts their feedback workflow |
 
 This repository and nimblescape/course-vscode are public: the course workflow
 runs the action and the course module without a token of their own. The workflow reads no secret
@@ -147,6 +148,26 @@ workflow pushes with `GITHUB_TOKEN`, which works only while students may also
 change `FEEDBACK.md`. The token is passed only to the push step, after the model
 and the student programs have finished; the checks, the student programs and
 the model never see it.
+
+## Actions Minutes
+
+The class and student repositories are private, so their runs count against
+the Actions minutes of HTLD-STH-SWP (3,000 included minutes a month). GitHub
+bills every job as at least one full minute, so the number of jobs matters
+more than their length:
+
+- A push of student work starts one run in that fork; the model runs only for
+  changed or outdated work.
+- The nightly safety net runs once per class, in the starter, and starts a
+  run only in the forks that need one (job `forks`, see
+  [ARCHITECTURE.md](ARCHITECTURE.md#the-nightly-run-starts-in-the-starter)).
+- Workflows skip forks and templates with a job condition
+  (`github.event.repository.fork`, `github.event.repository.is_template`), not
+  with a step: a skipped job starts no runner and costs nothing.
+
+When the minutes are used up, GitHub starts no job until the next month
+("The job was not started because recent account payments have failed or your
+spending limit needs to be increased").
 
 ## Adding a Course
 
@@ -255,6 +276,10 @@ the course repositories. A change that needs a new course workflow (other
 inputs or triggers) or new course files is a new major version (`2.0.0`, tag
 `v2`), and the course workflows switch to `@v2` together with it.
 `config.yml` is always read from `main` and needs no release.
+
+Version 1.2.0 adds the action `nimblescape/course-feedback/forks@v1` for the
+nightly job of the starters. Course workflows with the job `forks` need it, so
+release it before the course templates change.
 
 Version 1.1.0 (04.11.2026) is the first version as an action. Before it, each
 course workflow checked out this repository at the tag `v1` itself, and the

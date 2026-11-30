@@ -588,6 +588,53 @@ before=$(count "$HTML/FEEDBACK.md" "## Update – ")
 run missing good
 expect "older heading whose count fits no commit: new feedback" test "$(count "$HTML/FEEDBACK.md" "## Update – ")" = $((before + 1))
 
+echo "15. Nightly check of the forks in the starter: feedback starts only where it is missing or outdated"
+run missing good
+expect "precondition: no missing or outdated feedback" \
+  test -z "$(env FEEDBACK_CENTRAL="$T/central" bash "$T/central/scripts/select.sh" missing)"
+# Three forks of the class: one up to date, one with a student push that got no
+# feedback (GitHub created no push event), one that cannot be fetched
+mkdir -p "$T/forks/school"
+git clone -q --bare "$T/remote.git" "$T/forks/school/current.git"
+git clone -q --bare "$T/remote.git" "$T/forks/school/outdated.git"
+git clone -q "$T/forks/school/outdated.git" "$T/outdated"
+printf '%s\n' 'console.log("pushed without a run");' > "$T/outdated/$TS/workspace/main.ts"
+git -C "$T/outdated" -c user.name=student -c user.email=s@s commit -qam "student: no push event"
+git -C "$T/outdated" push -q origin HEAD:main
+git clone -q "$T/remote.git" "$T/starter"
+printf 'school/current main\nschool/outdated main\n' > "$T/forks.txt"
+cat > "$T/dispatch.sh" <<'DISPATCH'
+#!/usr/bin/env bash
+echo "$*" >> "$DISPATCH_LOG"
+DISPATCH
+chmod +x "$T/dispatch.sh"
+forks() { # [config]
+  rm -f "$T/dispatch.log" "$T/summary.md"
+  (cd "$T/starter" && env GH_TOKEN=forks-secret DISPATCH_LOG="$T/dispatch.log" \
+    FEEDBACK_CENTRAL="$T/central" FEEDBACK_CONFIG="${1:-$T/config.yml}" FEEDBACK_FORKS="$T/forks.txt" \
+    FEEDBACK_FORK_URL="$T/forks/%s.git" FEEDBACK_DISPATCH="$T/dispatch.sh" GITHUB_STEP_SUMMARY="$T/summary.md" \
+    GITHUB_WORKFLOW_REF="school/class/.github/workflows/feedback.yml@refs/heads/main" \
+    bash "$T/central/scripts/forks.sh" > "$T/forks.log" 2>&1)
+  echo $? > "$T/exit"
+}
+starter_head=$(git -C "$T/starter" rev-parse HEAD)
+forks
+expect "check succeeds" exit_code 0
+expect "feedback started only in the outdated fork, with its branch and workflow" \
+  test "$(cat "$T/dispatch.log")" = "school/outdated main feedback.yml"
+expect "summary names the fork and the assignment" grep -qF "| \`school/outdated\` | \`04-input/04.01-greeting\` |" "$T/summary.md"
+expect "the starter is back at its commit" test "$(git -C "$T/starter" rev-parse HEAD)" = "$starter_head"
+expect "the starter's branch is unchanged" test "$(git -C "$T/starter" rev-parse refs/heads/main)" = "$starter_head"
+printf 'school/gone main\n' >> "$T/forks.txt"
+forks
+expect "a fork that cannot be fetched fails the check" exit_code 1
+expect "the other forks are still checked" test "$(cat "$T/dispatch.log")" = "school/outdated main feedback.yml"
+expect "the summary names the fork that was not checked" grep -qF '`school/gone`' "$T/summary.md"
+sed 's/^enabled: true/enabled: false/' "$T/config.yml" > "$T/config-off.yml"
+forks "$T/config-off.yml"
+expect "feedback switched off: check succeeds" exit_code 0
+expect "feedback switched off: nothing started" test ! -e "$T/dispatch.log"
+
 echo
 echo "$PASSED passed, $FAILED failed (logs in $T)"
 [ "$FAILED" -eq 0 ]
