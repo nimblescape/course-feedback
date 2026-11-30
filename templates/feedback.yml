@@ -21,7 +21,8 @@ name: Feedback
 #             GitHub bills every job as at least one full minute, so one job per
 #             class replaces one job per fork and night. It needs the secret
 #             TEMPLATE_SYNC_TOKEN, which reads the forks and starts workflows.
-#   manual    every assignment with student work (or the chosen mode)
+#   manual    every assignment with student work (or the chosen mode); the mode
+#             forks runs the nightly check of the forks now (class repository only)
 on:
   push:
     branches-ignore:
@@ -34,10 +35,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "changed, missing or all"
+        description: "changed, missing or all; forks: check the forks now (class repository only)"
         default: all
         type: choice
-        options: [all, missing, changed]
+        options: [all, missing, changed, forks]
 
 permissions:
   contents: write
@@ -49,7 +50,7 @@ concurrency:
 jobs:
   feedback:
     # The nightly run of a fork is started by the job forks of the starter
-    if: ${{ github.event_name != 'schedule' }}
+    if: ${{ github.event_name != 'schedule' && inputs.mode != 'forks' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -64,8 +65,8 @@ jobs:
 
   forks:
     if: >-
-      ${{ github.event_name == 'schedule' && !github.event.repository.fork
-      && !github.event.repository.is_template }}
+      ${{ (github.event_name == 'schedule' || inputs.mode == 'forks')
+      && !github.event.repository.fork && !github.event.repository.is_template }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

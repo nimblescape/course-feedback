@@ -101,7 +101,8 @@ One job per class and night, and a fork run only where there is work. The
 token of the job (secret `TEMPLATE_SYNC_TOKEN`) goes only to `git fetch` and
 the API calls, never to the course module or the scripts that read the
 student work. A fork that cannot be fetched or started fails the job, and the
-next night tries again.
+next night tries again. A manual run of the course workflow in the starter
+with the mode `forks` runs the same check at once.
 
 ## Who Decides What
 
