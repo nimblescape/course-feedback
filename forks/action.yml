@@ -1,0 +1,83 @@
+name: Course Feedback of the forks
+description: >-
+  The nightly safety net of the course feedback, run once in a starter instead
+  of once in every student fork: checks each fork with the rule of the nightly
+  run and starts its feedback workflow only where an assignment's feedback is
+  missing or outdated.
+author: nimblescape
+
+# The course workflow (templates/feedback.yml) runs this action in the job
+# forks, on schedule and only in the starter. GitHub bills every job as at least
+# one full minute, so one job per class and night replaces one job per fork and
+# night. scripts/forks.sh explains the steps.
+inputs:
+  token:
+    description: >-
+      Secret TEMPLATE_SYNC_TOKEN: a token of an organisation admin that reads
+      the forks and starts workflows in them. Only git fetch and the API calls
+      get it, never the scripts that read the student work.
+    required: true
+  github-token:
+    description: Token that reads the starter and checks it out
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # Templates have no forks with student work: their copies are starters
+    - name: Skip templates and forks
+      id: repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        info=$(gh api "repos/${GITHUB_REPOSITORY}" --jq '"\(.is_template) \(.fork)"')
+        if [ "$info" != "false false" ]; then
+          echo "Only starters check their forks (template, fork: ${info})."
+          exit 0
+        fi
+        echo "check=true" >> "$GITHUB_OUTPUT"
+
+    - name: Checkout course
+      if: steps.repository.outputs.check
+      uses: actions/checkout@v7
+      with:
+        token: ${{ inputs.github-token }}
+        fetch-depth: 0
+        persist-credentials: false
+
+    # The program is this action at the version of the course workflow (v1),
+    # outside the checkout, because forks.sh checks out each fork in it.
+    # config.yml is always read from main, as in the action of the forks.
+    - name: Copy the feedback program, read the central config
+      id: config
+      if: steps.repository.outputs.check
+      shell: bash
+      run: |
+        program="$RUNNER_TEMP/feedback-program"
+        rm -rf "$program"
+        mkdir "$program"
+        tar -C "$GITHUB_ACTION_PATH/.." --exclude=./.git -cf - . | tar -C "$program" -xf -
+        central="$RUNNER_TEMP/central-config"
+        rm -rf "$central"
+        git init --quiet "$central"
+        git -C "$central" fetch --quiet --depth 1 https://github.com/nimblescape/course-feedback.git main
+        git -C "$central" show FETCH_HEAD:config.yml > "$RUNNER_TEMP/config.yml"
+        echo "program=${program}" >> "$GITHUB_OUTPUT"
+        echo "node=$(yq -r '.versions.node' "$RUNNER_TEMP/config.yml")" >> "$GITHUB_OUTPUT"
+
+    - name: Install Node.js
+      if: steps.repository.outputs.check
+      uses: actions/setup-node@v6
+      with:
+        node-version: ${{ steps.config.outputs.node }}
+
+    - name: Check the forks, start their feedback
+      if: steps.repository.outputs.check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        FEEDBACK_CENTRAL: ${{ steps.config.outputs.program }}
+        FEEDBACK_CONFIG: ${{ runner.temp }}/config.yml
+      run: bash "$FEEDBACK_CENTRAL/scripts/forks.sh"

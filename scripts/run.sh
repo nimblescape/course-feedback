@@ -133,36 +133,8 @@ without_secrets() {
 
 # --- Assignments ------------------------------------------------------------
 
-case "$MODE" in
-  changed)
-    BASE="${BEFORE:-}"
-    # New branch, or a force push whose old commit is gone: compare with the parent
-    if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-      BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
-    fi
-    # Everything between 20-assignments/ and /workspace/ is the assignment folder
-    CHANGED=$(git diff --name-only "$BASE" "${SHA:-HEAD}" \
-      | sed -n 's|^20-assignments/\(.*\)/workspace/.*|\1|p' | sort -u)
-    # The pushed assignments first, then the others with outdated feedback
-    # shellcheck disable=SC2086
-    CANDIDATES=$({
-      [ -z "$CHANGED" ] || bash "$FEEDBACK_CENTRAL/scripts/has-implementation.sh" $CHANGED
-      bash "$FEEDBACK_CENTRAL/scripts/has-implementation.sh"
-    } | awk '!seen[$0]++')
-    # shellcheck disable=SC2086
-    ASSIGNMENTS=$([ -z "$CANDIDATES" ] || feedback outdated $CANDIDATES)
-    ;;
-  missing)
-    CANDIDATES=$(bash "$FEEDBACK_CENTRAL/scripts/has-implementation.sh")
-    # shellcheck disable=SC2086
-    ASSIGNMENTS=$([ -z "$CANDIDATES" ] || feedback outdated $CANDIDATES)
-    ;;
-  all) ASSIGNMENTS=$(bash "$FEEDBACK_CENTRAL/scripts/has-implementation.sh") ;;
-  *)
-    echo "::error::Unknown mode '$MODE' (changed, missing or all)."
-    exit 1
-    ;;
-esac
+# The same rule as the nightly check of the forks in the starter (forks.sh)
+ASSIGNMENTS=$(bash "$FEEDBACK_CENTRAL/scripts/select.sh" "$MODE")
 
 if [ -z "$ASSIGNMENTS" ]; then
   echo "No assignments with student work to process."

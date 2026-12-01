@@ -73,6 +73,36 @@ The run selects the assignments by this rule, not only by the pushed commits:
 So a push that started no run (GitHub sometimes creates no push event), a
 failed or cancelled run, an assignment over `max_assignments_per_run`, or a
 student push while a run wrote its feedback, gets its feedback in the next run.
+`scripts/select.sh` holds the rule of each mode.
+
+### The Nightly Run Starts in the Starter
+
+GitHub bills every job as at least one full minute. A nightly job in each
+student fork costs one minute per fork and night, although it finds nothing to
+do on most nights (about 1,500 of the 3,000 included minutes a month for 50
+forks). So the nightly run does not start in the forks. The job `forks` of the
+course workflow runs only in the starter, the repository that the class was
+created from, with the action [`forks/`](forks/action.yml):
+
+```text
+starter, nightly 04:00 UTC: job forks (scripts/forks.sh)
+   │  fetches the branch of each fork into the starter's checkout (the forks
+   │  share its history, so only the student's commits are transferred)
+   │  and runs scripts/select.sh missing on each one: the same rule as above
+   ▼
+for each fork with missing or outdated feedback: starts its feedback.yml
+with mode missing (the API call workflow_dispatch)
+   │
+   ▼
+fork: the job feedback selects again with the same rule and writes FEEDBACK.md
+```
+
+One job per class and night, and a fork run only where there is work. The
+token of the job (secret `TEMPLATE_SYNC_TOKEN`) goes only to `git fetch` and
+the API calls, never to the course module or the scripts that read the
+student work. A fork that cannot be fetched or started fails the job, and the
+next night tries again. A manual run of the course workflow in the starter
+with the mode `forks` runs the same check at once.
 
 ## Who Decides What
 
