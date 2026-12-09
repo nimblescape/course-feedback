@@ -686,6 +686,25 @@ expect "the log names the assignment without a checklist" grep -qF '06-notes/06.
 expect "the nightly selection skips it" \
   bash -c "! env FEEDBACK_CENTRAL='$T/central' bash '$T/central/scripts/select.sh' all 2>/dev/null | grep -qF 06-notes"
 
+echo "18. A bundler project with its page template in src/ (rsbuild): the page is found, no cap"
+RSB=20-assignments/07-rsbuild/07.01-hello
+git reset -q --hard origin/main
+mkdir -p "$RSB/workspace/src"
+printf '%s\n' '# Aufgabe' '' '**Hello** – Eine Seite mit rsbuild.' '' '## Anforderungen' '' '- [ ] `src/index.js` zeigt "Hello" in `#app-root`.' > "$RSB/README.md"
+printf '%s\n' 'import { defineConfig } from "@rsbuild/core";' '' 'export default defineConfig({ html: { template: "./src/index.html" } });' > "$RSB/workspace/rsbuild.config.mjs"
+printf '%s\n' '<!DOCTYPE html>' '<html lang="en">' '  <head>' '    <meta charset="UTF-8" />' '    <title>Hello</title>' '  </head>' '  <body>' '    <div id="app-root"></div>' '  </body>' '</html>' > "$RSB/workspace/src/index.html"
+printf '%s\n' 'console.log("starter");' > "$RSB/workspace/src/index.js"
+git add -A && git -c user.name=teacher -c user.email=t@t commit -qm "teacher: an rsbuild assignment" && git push -q origin HEAD:main
+student "$RSB/workspace/src/index.js" 'const root = document.querySelector("#app-root");
+if (root === null) {
+  throw new Error("No element matches #app-root.");
+}
+root.textContent = "Hello";'
+run changed good
+expect "rsbuild: run succeeds" exit_code 0
+expect "rsbuild: the template in src/ is the page" bash -c "$(declare -f last_prompt); T=$T; last_prompt | grep -qF 'The page template is \`src/index.html\`' && ! last_prompt | grep -qF '\`index.html\` is missing'"
+expect "rsbuild: not capped" contains "$RSB/FEEDBACK.md" "**Ergebnis: 100 %**"
+
 echo
 echo "$PASSED passed, $FAILED failed (logs in $T)"
 [ "$FAILED" -eq 0 ]

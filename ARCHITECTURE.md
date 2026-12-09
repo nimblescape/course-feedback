@@ -240,10 +240,13 @@ and the student programs.
 - `react`: no check of its own. A React project is an npm project (see
   `typescript`); the skill adds the rules of React to the prompt.
 
-- `html`: `index.html` exists and uses a stylesheet of the workspace: linked in
-  `index.html`, or imported by a module of the page (`import "./index.css";` in
+- `html`: the page exists and uses a stylesheet of the workspace: linked in
+  the page, or imported by a module of the page (`import "./index.css";` in
   `src/main.tsx` of a Vite project); `html-validate` with the presets the
-  students see in VS Code.
+  students see in VS Code. The page is `index.html` in the root of the
+  workspace; a bundler project (`package.json`, `rsbuild.config.*` or
+  `webpack.config.*`) without it may keep its page template in
+  `src/index.html` or `public/index.html` instead (rsbuild).
 
 ## Where Things Live
 
