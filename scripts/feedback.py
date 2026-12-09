@@ -27,6 +27,8 @@ Usage:
   feedback.py outdated [<name> …]               the names (folders relative to
                                                 20-assignments/) whose FEEDBACK.md
                                                 is missing or older than the work
+  feedback.py with-checklist [<name> …]         the names whose README has a
+                                                requirements checklist
 
 <assignment> is the assignment folder, for example
 20-assignments/04-input/04.01-interactive-mad-libs.
@@ -38,6 +40,8 @@ Environment:
   FEEDBACK_TIME     time for FEEDBACK.md, dd.mm.yyyy hh:mm (Europe/Vienna)
   FEEDBACK_SECRETS  names of environment variables that must not appear in
                     FEEDBACK.md
+  FEEDBACK_UPSTREAM a commit of the class repository (optional): files that
+                    other commits added are the student's
 """
 
 import fnmatch
@@ -177,10 +181,26 @@ def assignment_info(assignment):
     }
 
 
+def upstream():
+    """The commit of the class repository (FEEDBACK_UPSTREAM, see
+    has-implementation.sh), or None when it is not known."""
+    name = os.environ.get("FEEDBACK_UPSTREAM", "")
+    if not name:
+        return None
+    result = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"],
+                            capture_output=True, text=True, check=False)
+    return result.stdout.strip() or None
+
+
 def unchanged_from_template(path):
-    """True when the file still has the content of the commit that added it."""
+    """True when the file still has the content of the commit that added it, and
+    that commit belongs to the class repository (when it is known): a file that
+    the student added is never "given", even if it never changed."""
     added = git("log", "--diff-filter=A", "--format=%H", "--", str(path)).split()
     if not added:
+        return False
+    base = upstream()
+    if base and subprocess.run(["git", "merge-base", "--is-ancestor", added[-1], base], check=False).returncode != 0:
         return False
     return subprocess.run(["git", "diff", "--quiet", added[-1], "HEAD", "--", str(path)], check=False).returncode == 0
 
@@ -444,6 +464,20 @@ def command_outdated(*names):
             print(name)
 
 
+def command_with_checklist(*names):
+    """Prints the names (folders relative to 20-assignments/) whose README has a
+    requirements checklist, in the given order. The others get no feedback: a
+    message names each one on stderr."""
+    global _course_data
+    if _course_data is None:
+        _course_data = {item["folder"]: item for item in json.loads(cs("read", "."))["assignments"]}
+    for name in names:
+        if (_course_data.get(str(Path("20-assignments") / name)) or {}).get("requirements"):
+            print(name)
+        else:
+            print(f"::notice::{name}: the README has no requirements checklist, so it gets no feedback.", file=sys.stderr)
+
+
 def command_course(key):
     """A value of the course: course and language from the course module,
     runtime from .github/feedback.yml (empty when not set)."""
@@ -456,7 +490,7 @@ def main(argv):
         "setting": (command_setting, 1), "course": (command_course, 1), "skills": (command_skills, 1),
         "inputs": (command_inputs, 2),
         "prompt": (command_prompt, 2), "render": (command_render, 3),
-        "outdated": (command_outdated, None),
+        "outdated": (command_outdated, None), "with-checklist": (command_with_checklist, None),
     }
     if len(argv) < 2 or argv[1] not in commands or commands[argv[1]][1] not in (None, len(argv) - 2):
         sys.exit(__doc__)

@@ -119,7 +119,7 @@ as `COPILOT_GITHUB_TOKEN` today):
 | ------------------------- | -------------------- | -------------------------------------------------------------------------------------------- |
 | `COPILOT_GITHUB_TOKEN`    | engine `copilot`     | Token of the account whose Copilot subscription pays, with the "Copilot Requests" permission |
 | `CLAUDE_CODE_OAUTH_TOKEN` | engine `claude-code` | Output of `claude setup-token` (Claude Max plan)                                             |
-| `FEEDBACK_PUSH_TOKEN`     | always               | Pushes `FEEDBACK.md`, see below                                                              |
+| `FEEDBACK_PUSH_TOKEN`     | always               | Pushes `FEEDBACK.md`, see below; in a student fork it also reads the class repository (the parent) before the checks |
 | `TEMPLATE_SYNC_TOKEN`     | nightly, in starters | The admin token of the template sync: the job `forks` reads the forks and starts their feedback workflow |
 
 This repository and nimblescape/course-vscode are public: the course workflow

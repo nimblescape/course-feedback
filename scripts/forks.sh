@@ -121,6 +121,10 @@ done <<< "$FORKS"
 
 # Back to the branch (or commit) of the checkout at the end
 START=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+# The starter's commit is the class repository for the rule of the student work:
+# a file that a fork's own commit added counts as work (has-implementation.sh)
+FEEDBACK_UPSTREAM=$(git rev-parse HEAD)
+export FEEDBACK_UPSTREAM
 DISPATCHED=0
 SUMMARY="| Fork | Missing or outdated feedback |"$'\n'"| --- | --- |"$'\n'
 while read -r fork branch; do

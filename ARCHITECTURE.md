@@ -75,6 +75,23 @@ failed or cancelled run, an assignment over `max_assignments_per_run`, or a
 student push while a run wrote its feedback, gets its feedback in the next run.
 `scripts/select.sh` holds the rule of each mode.
 
+**Student work** (`scripts/has-implementation.sh`): a file of `workspace/`
+that changed after the commit that added it, or a new file that is not
+committed yet. In a student fork, the action also fetches the default branch of
+the class repository (the parent of the fork, read with `FEEDBACK_PUSH_TOKEN`
+before any student program runs) as `FEEDBACK_UPSTREAM`; in the starter,
+`scripts/forks.sh` passes its own commit. Then a file that a commit outside the
+class repository added is work too, even if it never changed: a file that the
+student created and committed once, or work that was moved into `workspace/`
+with its history (the 4bWI and 3cWI classes in December 2026). The prompt then
+marks only the files that the class repository added and nobody changed as
+given. Without the class repository, every commit that added a file counts as
+the template's.
+
+**No checklist, no feedback:** an assignment whose README has no requirements
+checklist is never selected (`feedback.py with-checklist`, a notice in the log),
+so a run does not fail on it.
+
 ### The Nightly Run Starts in the Starter
 
 GitHub bills every job as at least one full minute. A nightly job in each
@@ -108,7 +125,7 @@ with the mode `forks` runs the same check at once.
 
 | Part                                                                     | Decided by                                                       |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Assignments that get feedback                                            | `scripts/has-implementation.sh`: workspace differs from template; `feedback.py outdated`: no feedback yet, or the workspace differs from the judged commit |
+| Assignments that get feedback                                            | `scripts/has-implementation.sh`: workspace differs from template, or holds a file that a commit outside the class repository added; `feedback.py with-checklist`: the README has a requirements checklist; `feedback.py outdated`: no feedback yet, or the workspace differs from the judged commit |
 | Feedback skills for the work                                             | `metadata.files` and `metadata.contains` in each `SKILL.md`      |
 | Type check, syntax check, build, lint, program runs, HTML validation     | check scripts; tools pinned by a `package-lock.json`             |
 | Answers for `prompt()`, random numbers                                   | course file `.github/feedback/inputs.yml`; fixed random seed     |
@@ -138,7 +155,8 @@ Always the same parts in the same order, identical for every engine:
    numbered R1…Rn with the third-level heading above each as its group, the
    criteria numbered C1…Cm.
 5. The student's work: student commits and every file of `workspace/` (files
-   that are unchanged from the template are marked as given).
+   that are unchanged from the template are marked as given; with the class
+   repository known, only files that it added).
 6. The results of the automatic checks.
 7. For an update: the earlier `FEEDBACK.md` and the changes since the commit
    that it judged.
