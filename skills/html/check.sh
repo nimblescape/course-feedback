@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Automatic checks for HTML/CSS work: whether the page can render at all and
-# html-validate with the presets the students see in VS Code. Prints Markdown
+# Automatic checks for HTML/CSS work: whether the page can render at all (its
+# index.html, or the page template of a bundler project) and html-validate with the presets the students see in VS Code. Prints Markdown
 # facts for the prompt (see scripts/check-lib.sh).
 #
 # Usage: check.sh <assignment-path>
@@ -17,21 +17,42 @@ workspace="$1/workspace"
 shopt -s nullglob
 html_files=("$workspace"/*.html)
 
+# The page: index.html in the root of the workspace (a plain page, a Vite
+# project). A bundler project such as rsbuild or webpack builds its page from a
+# template in src/ or public/ instead (`html.template` of rsbuild.config.mjs).
+page=""
+bundler=false
+for file in "$workspace"/package.json "$workspace"/rsbuild.config.* "$workspace"/webpack.config.*; do
+  [ ! -f "$file" ] || bundler=true
+done
+if [ -f "$workspace/index.html" ]; then
+  page=index.html
+elif [ "$bundler" = true ]; then
+  for candidate in src/index.html public/index.html; do
+    if [ -f "$workspace/$candidate" ]; then
+      page="$candidate"
+      break
+    fi
+  done
+fi
+
 echo "### Page"
 echo
-if [ ! -f "$workspace/index.html" ]; then
+if [ -z "$page" ]; then
   echo "\`index.html\` is missing."
   does_not_run no-page
 else
-  # Does index.html use a stylesheet of the workspace? Without one, no CSS rule
+  [ "$page" = index.html ] || echo "The page template is \`$page\`: the bundler builds the page from it, so the project needs no \`index.html\` in its root."
+  # Does the page use a stylesheet of the workspace? Without one, no CSS rule
   # of the student applies. In a Vite project, a module of the page imports the
   # stylesheet instead (`import "./index.css";` in src/main.tsx).
-  python3 - "$workspace" <<'EOF'
+  python3 - "$workspace" "$page" <<'EOF'
 import re, sys
 from html.parser import HTMLParser
 from pathlib import Path
 
 workspace = Path(sys.argv[1])
+page_file = workspace / sys.argv[2]
 SKIPPED = {"node_modules", "dist"}
 
 def files(pattern):
@@ -50,11 +71,15 @@ class Links(HTMLParser):
             self.style = True
 
 page = Links()
-page.feed((workspace / "index.html").read_text(encoding="utf-8", errors="replace"))
-# A path that starts with / is relative to the workspace (the root of a Vite project)
-found = [href for href in page.sheets if (workspace / href.split("?")[0].split("#")[0].lstrip("/")).is_file()]
+page.feed(page_file.read_text(encoding="utf-8", errors="replace"))
+# A path that starts with / is relative to the workspace (the root of a Vite
+# project); other paths are relative to the page
+def exists(href):
+    path = href.split("?")[0].split("#")[0]
+    return (workspace / path.lstrip("/")).is_file() if path.startswith("/") else (page_file.parent / path).is_file()
+found = [href for href in page.sheets if exists(href)]
 own_css = [p for p in files("*.css") if "{" in p.read_text(encoding="utf-8", errors="replace")]
-print(f"Stylesheets linked in `index.html`: {', '.join(f'`{h}`' for h in page.sheets) or 'none'}"
+print(f"Stylesheets linked in `{sys.argv[2]}`: {', '.join(f'`{h}`' for h in page.sheets) or 'none'}"
       + (f" (missing files: {', '.join(f'`{h}`' for h in page.sheets if h not in found)})" if len(found) < len(page.sheets) else ""))
 imported = []
 for pattern in ["*.ts", "*.tsx", "*.mts", "*.js", "*.jsx", "*.mjs"]:
