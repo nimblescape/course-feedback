@@ -608,10 +608,10 @@ cat > "$T/dispatch.sh" <<'DISPATCH'
 echo "$*" >> "$DISPATCH_LOG"
 DISPATCH
 chmod +x "$T/dispatch.sh"
-forks() { # [config]
+forks() { # [config]   (STARTER: the starter's checkout, FORKS_FILE: the list of forks)
   rm -f "$T/dispatch.log" "$T/summary.md"
-  (cd "$T/starter" && env GH_TOKEN=forks-secret DISPATCH_LOG="$T/dispatch.log" \
-    FEEDBACK_CENTRAL="$T/central" FEEDBACK_CONFIG="${1:-$T/config.yml}" FEEDBACK_FORKS="$T/forks.txt" \
+  (cd "${STARTER:-$T/starter}" && env GH_TOKEN=forks-secret DISPATCH_LOG="$T/dispatch.log" \
+    FEEDBACK_CENTRAL="$T/central" FEEDBACK_CONFIG="${1:-$T/config.yml}" FEEDBACK_FORKS="${FORKS_FILE:-$T/forks.txt}" \
     FEEDBACK_FORK_URL="$T/forks/%s.git" FEEDBACK_DISPATCH="$T/dispatch.sh" GITHUB_STEP_SUMMARY="$T/summary.md" \
     GITHUB_WORKFLOW_REF="school/class/.github/workflows/feedback.yml@refs/heads/main" \
     bash "$T/central/scripts/forks.sh" > "$T/forks.log" 2>&1)
@@ -634,6 +634,57 @@ sed 's/^enabled: true/enabled: false/' "$T/config.yml" > "$T/config-off.yml"
 forks "$T/config-off.yml"
 expect "feedback switched off: check succeeds" exit_code 0
 expect "feedback switched off: nothing started" test ! -e "$T/dispatch.log"
+
+echo "16. Files that a student commit added count as work when the class repository is known"
+MOVED=20-assignments/05-moved/05.01-moved
+git reset -q --hard origin/main
+mkdir -p "$MOVED/workspace"
+# The requirements heading in the language of the fixture course (de), so that the course module reads the checklist
+printf '%s\n' '# Moved' '' '## Anforderungen' '' '- [ ] `app.ts` prints a greeting.' > "$MOVED/README.md"
+printf '%s\n' 'console.log("starter");' > "$MOVED/workspace/main.ts"
+git add -A && git -c user.name=teacher -c user.email=t@t commit -qm "teacher: a new assignment" && git push -q origin HEAD:main
+class=$(git rev-parse HEAD)
+has_work() { env FEEDBACK_CENTRAL="$T/central" bash "$T/central/scripts/has-implementation.sh" 05-moved/05.01-moved; }
+expect "with the class repository: a file that the class added and nobody changed is no work" \
+  test -z "$(FEEDBACK_UPSTREAM="$class" has_work)"
+# As in a moved history: the student deleted the starter and added a file in
+# one commit, and never changed it again
+printf '%s\n' 'console.log("Hello from the student");' > "$MOVED/workspace/app.ts"
+git rm -q "$MOVED/workspace/main.ts"
+git add -A && git -c user.name=student -c user.email=s@s commit -qm "student: replaced the starter" && git push -q origin HEAD:main
+expect "without the class repository: the added file is not seen (the old rule)" test -z "$(has_work)"
+expect "with the class repository: the added file is work" test "$(FEEDBACK_UPSTREAM="$class" has_work)" = 05-moved/05.01-moved
+expect "with a class repository that is not in the history: the old rule" \
+  test -z "$(FEEDBACK_UPSTREAM=refs/feedback/upstream has_work)"
+# The nightly check in the starter passes its own commit as the class repository
+git clone -q "$T/remote.git" "$T/class16"
+git -C "$T/class16" reset -q --hard "$class"
+git clone -q --bare "$T/remote.git" "$T/forks/school/moved.git"
+printf 'school/moved main\n' > "$T/forks16.txt"
+STARTER="$T/class16" FORKS_FILE="$T/forks16.txt" forks
+expect "starter: check succeeds" exit_code 0
+expect "starter: the fork with only an added file gets feedback" grep -qF '`05-moved/05.01-moved`' "$T/summary.md"
+expect "starter: the starter is back at its commit" test "$(git -C "$T/class16" rev-parse HEAD)" = "$class"
+export FEEDBACK_UPSTREAM="$class"
+run missing good
+unset FEEDBACK_UPSTREAM
+expect "fork run with the class repository: feedback for the added file" bash -c "git -C '$T/remote.git' show main:'$MOVED/FEEDBACK.md' > /dev/null"
+expect "prompt: the added file is the student's, not given" bash -c "$(declare -f last_prompt); T=$T; last_prompt | grep -qF '## \`workspace/app.ts\`' && ! last_prompt | grep -qF 'app.ts\` (unchanged from the template'"
+
+echo "17. An assignment without a requirements checklist gets no feedback, and the run does not fail"
+NOTES=20-assignments/06-notes/06.01-notes
+git reset -q --hard origin/main
+mkdir -p "$NOTES/workspace"
+printf '%s\n' '# Notes' '' 'Write your notes into `notes.md`.' > "$NOTES/README.md"
+printf '%s\n' '# Notes' > "$NOTES/workspace/notes.md"
+git add -A && git -c user.name=teacher -c user.email=t@t commit -qm "teacher: an assignment without a checklist" && git push -q origin HEAD:main
+student "$NOTES/workspace/notes.md" '# My notes'
+run changed good
+expect "run succeeds" exit_code 0
+expect "no FEEDBACK.md" bash -c "! git -C '$T/remote.git' show main:'$NOTES/FEEDBACK.md' > /dev/null 2>&1"
+expect "the log names the assignment without a checklist" grep -qF '06-notes/06.01-notes: the README has no requirements checklist' "$T/run.log"
+expect "the nightly selection skips it" \
+  bash -c "! env FEEDBACK_CENTRAL='$T/central' bash '$T/central/scripts/select.sh' all 2>/dev/null | grep -qF 06-notes"
 
 echo
 echo "$PASSED passed, $FAILED failed (logs in $T)"

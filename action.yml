@@ -9,7 +9,8 @@ author: nimblescape
 # The course workflow (templates/feedback.yml) keeps the triggers, the
 # permissions and the concurrency, and passes its secrets as inputs. Each step
 # below gets only the secrets that it needs: the engine secrets only the
-# feedback step, the push token only the push step.
+# feedback step, the push token only the steps that fetch the class repository
+# and push the feedback, before and after the student programs.
 inputs:
   mode:
     description: >-
@@ -81,6 +82,40 @@ runs:
         git -C "$central" show FETCH_HEAD:config.yml > "$RUNNER_TEMP/config.yml"
         echo "node=$(yq -r '.versions.node' "$RUNNER_TEMP/config.yml")" >> "$GITHUB_OUTPUT"
 
+    # In a student fork: the default branch of its parent, the class
+    # repository. Its commits are the course's; a file that another commit
+    # added is the student's work, even if it never changed (for example work
+    # that was moved into workspace/ with its history; scripts/has-implementation.sh).
+    # The fork's own token cannot read the private parent, so the push token
+    # reads it. It is only given to these two commands, before any student
+    # program runs, and is not stored. Without the parent the old rule counts:
+    # only a change after the commit that added a file is work.
+    - name: Fetch the class repository
+      id: upstream
+      if: steps.repository.outputs.feedback
+      shell: bash
+      env:
+        PUSH_TOKEN: ${{ inputs.push-token }}
+        GITHUB_TOKEN_INPUT: ${{ inputs.github-token }}
+      run: |
+        token="${PUSH_TOKEN:-$GITHUB_TOKEN_INPUT}"
+        parent=$(GH_TOKEN="$token" gh api "repos/${GITHUB_REPOSITORY}" \
+          --jq 'if .fork and .parent then "\(.parent.full_name) \(.parent.default_branch)" else "" end' 2>/dev/null) || parent=""
+        read -r name branch <<< "$parent"
+        if [ -z "${name:-}" ] || [ -z "${branch:-}" ]; then
+          echo "No class repository (not a fork, or its parent cannot be read)."
+          exit 0
+        fi
+        # An empty extraheader first drops the header that actions/checkout stored
+        header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 -w0)"
+        if git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" \
+          fetch --quiet --no-tags --force "https://github.com/${name}.git" "+refs/heads/${branch}:refs/feedback/upstream"; then
+          echo "upstream=refs/feedback/upstream" >> "$GITHUB_OUTPUT"
+          echo "Class repository: ${name}@$(git rev-parse --short refs/feedback/upstream)"
+        else
+          echo "::warning::Cannot fetch the class repository ${name}: files that the student added and never changed do not count as work."
+        fi
+
     - name: Install Node.js
       if: steps.repository.outputs.feedback
       uses: actions/setup-node@v6
@@ -101,6 +136,7 @@ runs:
         SHA: ${{ github.sha }}
         EVENT: ${{ github.event_name }}
         MODE: ${{ inputs.mode }}
+        FEEDBACK_UPSTREAM: ${{ steps.upstream.outputs.upstream }}
       run: |
         case "$MODE" in
           changed | missing | all) mode="$MODE" ;;
