@@ -639,7 +639,8 @@ echo "16. Files that a student commit added count as work when the class reposit
 MOVED=20-assignments/05-moved/05.01-moved
 git reset -q --hard origin/main
 mkdir -p "$MOVED/workspace"
-printf '%s\n' '# Moved' '' '## Requirements' '' '- [ ] `app.ts` prints a greeting.' > "$MOVED/README.md"
+# The requirements heading in the language of the fixture course (de), so that the course module reads the checklist
+printf '%s\n' '# Moved' '' '## Anforderungen' '' '- [ ] `app.ts` prints a greeting.' > "$MOVED/README.md"
 printf '%s\n' 'console.log("starter");' > "$MOVED/workspace/main.ts"
 git add -A && git -c user.name=teacher -c user.email=t@t commit -qm "teacher: a new assignment" && git push -q origin HEAD:main
 class=$(git rev-parse HEAD)
