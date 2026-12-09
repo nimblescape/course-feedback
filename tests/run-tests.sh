@@ -648,8 +648,8 @@ expect "with the class repository: a file that the class added and nobody change
   test -z "$(FEEDBACK_UPSTREAM="$class" has_work)"
 # As in a moved history: the student deleted the starter and added a file in
 # one commit, and never changed it again
-git rm -q "$MOVED/workspace/main.ts"
 printf '%s\n' 'console.log("Hello from the student");' > "$MOVED/workspace/app.ts"
+git rm -q "$MOVED/workspace/main.ts"
 git add -A && git -c user.name=student -c user.email=s@s commit -qm "student: replaced the starter" && git push -q origin HEAD:main
 expect "without the class repository: the added file is not seen (the old rule)" test -z "$(has_work)"
 expect "with the class repository: the added file is work" test "$(FEEDBACK_UPSTREAM="$class" has_work)" = 05-moved/05.01-moved
